@@ -5,9 +5,11 @@ FROM python:3.10-slim
 ENV PYTHONDONTWRITEBYTECODE 1
 ENV PYTHONUNBUFFERED 1
 
-# Install system dependencies (required for Cloud SQL Proxy)
+# Install system dependencies: wget (for the Cloud SQL Proxy) and tzdata-legacy
+# (newer Debian images no longer ship legacy zone names like TIME_ZONE = 'EST')
 RUN apt-get update && apt-get install -y \
     wget \
+    tzdata-legacy \
     && rm -rf /var/lib/apt/lists/*
 
 # Download and install the Cloud SQL Proxy

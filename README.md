@@ -122,7 +122,7 @@ gcloud run deploy vitec-app \
   --allow-unauthenticated \
   --add-cloudsql-instances vitec-calibrations-admin:us-central1:vitec-admin-database \
   --update-env-vars DJANGO_SETTINGS_MODULE=viteccalibrations.settings.production \
-  --update-secrets DB_PASSWORD=vitec-db-password:latest
+  --update-secrets DB_PASSWORD=vitec-db-password:latest,SECRET_KEY=vitec-django-secret-key:latest
 ```
 
 `.gcloudignore` keeps everything in `.gitignore` (secrets, `venv/`, `db_cleaning/`) out of the
@@ -138,7 +138,7 @@ migration files, point the job at the new image and run it:
 gcloud run jobs update vitec-migrate \
   --image gcr.io/vitec-calibrations-admin/vitec-app \
   --region us-central1 \
-  --update-secrets DB_PASSWORD=vitec-db-password:latest
+  --update-secrets DB_PASSWORD=vitec-db-password:latest,SECRET_KEY=vitec-django-secret-key:latest
 
 gcloud beta run jobs execute vitec-migrate --region us-central1 --wait
 ```
@@ -154,7 +154,7 @@ gcloud beta run jobs create vitec-migrate \
   --args "manage.py","migrate" \
   --set-cloudsql-instances vitec-calibrations-admin:us-central1:vitec-admin-database \
   --set-env-vars DJANGO_SETTINGS_MODULE=viteccalibrations.settings.production \
-  --set-secrets DB_PASSWORD=vitec-db-password:latest
+  --set-secrets DB_PASSWORD=vitec-db-password:latest,SECRET_KEY=vitec-django-secret-key:latest
 ```
 </details>
 
@@ -164,36 +164,45 @@ No credentials are stored in this repository.
 
 | Secret | Local development | Production |
 |---|---|---|
-| Django `SECRET_KEY` | `.env` | Cloud Run variable `SECRET_KEY` on `vitec-app` |
+| Django `SECRET_KEY` | `.env` | Secret Manager secret `vitec-django-secret-key`, passed to the app as `SECRET_KEY` |
 | Database password | `.vitec_pgpass` | Secret Manager secret `vitec-db-password`, passed to the app as `DB_PASSWORD` |
 
 The production database user is set in `viteccalibrations/settings/production.py`. The
 settings refuse to start if `DB_PASSWORD` is missing.
 
-### Setting up or changing the database password
-
-Run these steps together: the live site cannot connect to the database between steps 3
-and 4.
+Both secrets can be read by the two service accounts that need them:
+`cloud-run-sql-access@vitec-calibrations-admin.iam.gserviceaccount.com` (the `vitec-app`
+service) and `366708568649-compute@developer.gserviceaccount.com` (the `vitec-migrate` job).
+A new secret needs the same access:
 
 ```bash
-# 1. One-time: create the secret and let Cloud Run read it
-gcloud secrets create vitec-db-password --replication-policy=automatic --project=vitec-calibrations-admin
-gcloud secrets add-iam-policy-binding vitec-db-password --project=vitec-calibrations-admin \
-  --member=serviceAccount:366708568649-compute@developer.gserviceaccount.com \
-  --role=roles/secretmanager.secretAccessor
-
-# 2. Store the new password (type it, then press Enter and Ctrl+D)
-gcloud secrets versions add vitec-db-password --data-file=- --project=vitec-calibrations-admin
-
-# 3. Set the same password on the database user
-gcloud sql users set-password <DB_USER> --instance=vitec-admin-database \
-  --project=vitec-calibrations-admin --prompt-for-password
-
-# 4. Redeploy (see Deploying a new version) and update the migrate job
+gcloud secrets add-iam-policy-binding <SECRET> --project=vitec-calibrations-admin \
+  --member=serviceAccount:<SERVICE_ACCOUNT> --role=roles/secretmanager.secretAccessor
 ```
 
-The service account above is the project's default compute account. If Cloud Run uses a
-different one, it is listed under Cloud Run → `vitec-app` → Security.
+### Changing the database password
+
+The running revision reads the secret only when it starts. Between steps 2 and 3 the live
+site keeps the old password and cannot connect, so run these together:
+
+```bash
+# 1. Store the new password (type it, press Enter, then Ctrl+D)
+gcloud secrets versions add vitec-db-password --data-file=- --project=vitec-calibrations-admin
+
+# 2. Set the same password on the database user named in production.py
+gcloud sql users set-password <DB_USER> --instance=vitec-admin-database \
+  --project=vitec-calibrations-admin \
+  --password="$(gcloud secrets versions access latest --secret=vitec-db-password --project=vitec-calibrations-admin)"
+
+# 3. Start new revisions so they read the new secret version (no rebuild needed)
+gcloud run services update vitec-app --region us-central1 \
+  --update-secrets DB_PASSWORD=vitec-db-password:latest
+```
+
+Migrate job executions read the latest version automatically.
+
+To change `SECRET_KEY` (this logs everyone out), add a new version to
+`vitec-django-secret-key` and run step 3 again.
 
 ## Importing legacy Excel data
 
