@@ -1,5 +1,20 @@
+# Secrets / local DB connection
 .pg_service.conf
 .vitec_pgpass
-venv/
 .env
+
+# Local environments and databases
+venv/
 *.sqlite3
+
+# Data migration workspace: holds customer names, emails and phone numbers
+db_cleaning/
+
+# Python / Django build output
+__pycache__/
+*.py[cod]
+staticfiles/
+*.log
+
+# macOS
+.DS_Store

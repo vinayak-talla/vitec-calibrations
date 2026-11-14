@@ -10,7 +10,15 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.1/ref/settings/
 """
 
+from django.core.exceptions import ImproperlyConfigured
+
 from .base import *
+
+# The database password is never stored in the repo. Cloud Run (and the migrate job)
+# get it from Secret Manager as the DB_PASSWORD env var; see README "Secrets".
+DB_PASSWORD = os.environ.get("DB_PASSWORD")
+if not DB_PASSWORD:
+    raise ImproperlyConfigured("DB_PASSWORD is not set. See README 'Secrets'.")
 
 
 # SECURITY WARNING: don't run with debug turned on in production!
@@ -35,7 +43,7 @@ DATABASES = {
         "ENGINE": "django.db.backends.postgresql",
         "NAME": "vitecdb",
         "USER": "admin",
-        "PASSWORD": "test123",
+        "PASSWORD": DB_PASSWORD,
         "HOST": "/cloudsql/vitec-calibrations-admin:us-central1:vitec-admin-database",
         "PORT": "5432",
     }

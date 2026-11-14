@@ -1,103 +1,309 @@
-# Vitec Admin
+# Vitec Calibrations Admin
 
-## App Commands
+Internal web app for managing Vitec Calibrations' customers, their instruments and
+calibration service orders. Staff can record institutions and instruments, build service
+orders, enter measured values, and generate service order PDFs and labels.
 
-### Database Migrations
+**Stack:** Django 5.1 · PostgreSQL · Bootstrap · WeasyPrint (PDFs) · Google Cloud Run + Cloud SQL
 
-#### Dev Environment
+## Contents
+
+- [Project layout](#project-layout)
+- [Local development](#local-development)
+- [Deploying to Google Cloud](#deploying-to-google-cloud)
+- [Secrets](#secrets)
+- [Importing legacy Excel data](#importing-legacy-excel-data)
+- [Developer guide](#developer-guide)
+  - [Adding an instrument type](#adding-an-instrument-type)
+  - [Adding fields to an instrument type](#adding-fields-to-an-instrument-type)
+
+## Project layout
+
+| Path | Contents |
+|---|---|
+| `viteccalibrations/` | Django project: `urls.py` and settings (`base`, `development`, `production`) |
+| `accounts/` | Login and logout |
+| `vitec/` | The main app: models, forms, views, templates, PDF generation |
+| `vitec/management/commands/` | `import_legacy_data` command |
+| `static/` | CSS, JavaScript, Bootstrap, images |
+| `data/types.json` | Dropdown values (instrument types and their subtypes) |
+| `db_cleaning/` | Legacy Excel cleaning pipeline. **Local only, gitignored** (contains customer data) |
+
+Instruments use Django multi-table inheritance: `Instrument` holds the shared fields, and each
+type (`Pipette`, `RPM`, `Temperature`, `Microscope`, `Timer`, `ThermoRPM`, `Balance`, `PHMeter`,
+`Airflow`, `Refrigeration`, `Other`) is a child model with its own fields.
+
+## Local development
+
+### Prerequisites
+
+- Python 3.10+
+- PostgreSQL running locally (for example `brew install postgresql@17`)
+
+### First-time setup
+
+```bash
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+```
+
+Create these three files in the project root. All are gitignored; never commit them.
+
+**`.env`**
+```
+DJANGO_SETTINGS_MODULE=viteccalibrations.settings.development
+SECRET_KEY=<any long random string>
+PGSERVICEFILE=.pg_service.conf
+PGPASSFILE=.vitec_pgpass
+```
+
+**`.pg_service.conf`**
+```
+[vitec_service]
+host=localhost
+user=<your-postgres-user>
+dbname=vitec_calibrations
+port=5432
+```
+
+**`.vitec_pgpass`** (then run `chmod 600 .vitec_pgpass`)
+```
+localhost:5432:vitec_calibrations:<your-postgres-user>:<your-postgres-password>
+```
+
+Create the database and tables, plus a login:
+
+```bash
+createdb vitec_calibrations
+python manage.py migrate
+python manage.py createsuperuser
+```
+
+### Running the app
+
+```bash
+source venv/bin/activate
+python manage.py runserver
+```
+
+Open <http://127.0.0.1:8000/login/>. After signing in, the app lives under `/vitec/`.
+
+### Database migrations
+
+After changing a model:
+
+```bash
 python manage.py makemigrations
 python manage.py migrate
+```
 
-#### Prod Environment
-Shouldn't need to run again:
-gcloud beta run jobs create vitec-migrate \                    
-  --image gcr.io/vitec-calibrations-admin/vitec-app \
-  --region us-central1 \
-  --command "python" \
-  --args "manage.py","migrate" \
-  --set-cloudsql-instances vitec-calibrations-admin:us-central1:vitec-admin-database \
-  --set-env-vars DJANGO_SETTINGS_MODULE=viteccalibrations.settings.production
+Commit the generated migration files. Production needs them applied too (see
+[Running migrations](#running-migrations)).
 
-gcloud beta run jobs execute vitec-migrate --region us-central1
+## Deploying to Google Cloud
 
+The app runs on **Cloud Run** (service `vitec-app`) and uses the **Cloud SQL** Postgres
+instance `vitec-admin-database`, in project `vitec-calibrations-admin`, region `us-central1`.
+Before the first deploy from a machine, complete [Secrets](#secrets).
 
+### Deploying a new version
 
-### Running App Local
-Make sure you're in directory with venv and manage.py
-source venv/bin/activate  
-python manage.py runserver
-
-### Push to Prod
+```bash
 gcloud auth login
 gcloud config set project vitec-calibrations-admin
+
 gcloud builds submit --tag gcr.io/vitec-calibrations-admin/vitec-app
+
 gcloud run deploy vitec-app \
   --image gcr.io/vitec-calibrations-admin/vitec-app \
   --platform managed \
   --region us-central1 \
   --allow-unauthenticated \
   --add-cloudsql-instances vitec-calibrations-admin:us-central1:vitec-admin-database \
-  --set-env-vars DJANGO_SETTINGS_MODULE=viteccalibrations.settings.production
+  --update-env-vars DJANGO_SETTINGS_MODULE=viteccalibrations.settings.production \
+  --update-secrets DB_PASSWORD=vitec-db-password:latest
+```
 
-### Push to Git
+`.gcloudignore` keeps everything in `.gitignore` (secrets, `venv/`, `db_cleaning/`) out of the
+uploaded build. Use `--update-env-vars`, not `--set-env-vars`: `--set-env-vars` deletes every
+other variable on the service, including `SECRET_KEY`.
 
+### Running migrations
 
-## Add Instrument Type
-models.py
-    Create new model and make it of Instrument type
-types.json
-    Add to instrument_types. Create new array for new instrument types
-forms.py
-    Add new form class for new type
-views.py - add_instrument(request)
-    Add form for new instrument type to context
-helper.py - find_instrument_type(instrument_form, request)
-    Add if statement for new instrument type
-helper.py - edit_instrument_post(request, instrument)
-    Add if statement for new instrument type
-helper.py - edit_instrument_get(instrument)
-    Add if statement for new instrument type
-views.py - service_order(request, so_number)
-    Add if statement for casting instruments
-forms.py
-    Add new ValuesForm class for instrument type
-views.py - update_instrument_values(request, instrument_id)
-    Add if statement for new instrument type
-views.py - add_instrument_service_order(request, so_number)
-    Add form for new instrument type to context
-instrument-type-fields.html
-    Create div and respective fields for new instrument type
-customAddInstrument.js - toggleFields()
-    Add variable for new instrument type fields and add it to if statement
-service-order.html
-    Add fields to modal
-customAddServiceOrder.html
-    Add code for fields 
-so_pdf_generation.py
-    Add code for creating table of new type
+Migrations run as the Cloud Run job `vitec-migrate`. After each deploy that includes new
+migration files, point the job at the new image and run it:
 
-## Add Instrument Type Fields
-models.py
-    Add new fields to correct model
-forms.py 
-    Add necessary fields to the respective form class
-instrument-type-fields.html
-    Add fields to respective instrument type fields
+```bash
+gcloud run jobs update vitec-migrate \
+  --image gcr.io/vitec-calibrations-admin/vitec-app \
+  --region us-central1 \
+  --update-secrets DB_PASSWORD=vitec-db-password:latest
 
-FOR ARRAY FIELDS:
-customAddInstrument.js
-    Add code for multiple fields and field consolidation
-helper.py - find_instrument_type(instrument_form, request)
-    Call parser to if statement 
-helper.py - edit_instrument_post(request, instrument)
-    Add array to context
-helper.py - edit_instrument_get(instrument)
-    Add array to context
+gcloud beta run jobs execute vitec-migrate --region us-central1 --wait
+```
 
-FOR VALUE FIELDS:
-forms.py
-    Add fields to respestive ValuesForm class
-service-order.html
-    Add code to the modal
-customAddServiceOrder.js - IF ARRAY FIELD
-    Add code for consolidation and toggle btn
+<details>
+<summary>Creating the migrate job (one-time, already done)</summary>
+
+```bash
+gcloud beta run jobs create vitec-migrate \
+  --image gcr.io/vitec-calibrations-admin/vitec-app \
+  --region us-central1 \
+  --command "python" \
+  --args "manage.py","migrate" \
+  --set-cloudsql-instances vitec-calibrations-admin:us-central1:vitec-admin-database \
+  --set-env-vars DJANGO_SETTINGS_MODULE=viteccalibrations.settings.production \
+  --set-secrets DB_PASSWORD=vitec-db-password:latest
+```
+</details>
+
+## Secrets
+
+No credentials are stored in this repository.
+
+| Secret | Local development | Production |
+|---|---|---|
+| Django `SECRET_KEY` | `.env` | Cloud Run variable `SECRET_KEY` on `vitec-app` |
+| Database password | `.vitec_pgpass` | Secret Manager secret `vitec-db-password`, passed to the app as `DB_PASSWORD` |
+
+The production database user is set in `viteccalibrations/settings/production.py`. The
+settings refuse to start if `DB_PASSWORD` is missing.
+
+### Setting up or changing the database password
+
+Run these steps together: the live site cannot connect to the database between steps 3
+and 4.
+
+```bash
+# 1. One-time: create the secret and let Cloud Run read it
+gcloud secrets create vitec-db-password --replication-policy=automatic --project=vitec-calibrations-admin
+gcloud secrets add-iam-policy-binding vitec-db-password --project=vitec-calibrations-admin \
+  --member=serviceAccount:366708568649-compute@developer.gserviceaccount.com \
+  --role=roles/secretmanager.secretAccessor
+
+# 2. Store the new password (type it, then press Enter and Ctrl+D)
+gcloud secrets versions add vitec-db-password --data-file=- --project=vitec-calibrations-admin
+
+# 3. Set the same password on the database user
+gcloud sql users set-password <DB_USER> --instance=vitec-admin-database \
+  --project=vitec-calibrations-admin --prompt-for-password
+
+# 4. Redeploy (see Deploying a new version) and update the migrate job
+```
+
+The service account above is the project's default compute account. If Cloud Run uses a
+different one, it is listed under Cloud Run → `vitec-app` → Security.
+
+## Importing legacy Excel data
+
+The old single-sheet Excel database is cleaned by the pipeline in `db_cleaning/` (local only;
+see `db_cleaning/README.md`) and loaded by a management command:
+
+```bash
+python manage.py import_legacy_data --dry-run   # validates everything, saves nothing
+python manage.py import_legacy_data             # imports in one transaction (all or nothing)
+```
+
+- **Existing institutions:** matched on name and contact, and reused.
+- **Instrument IDs already in the database:** the import stops before saving anything.
+  Use `--skip-existing` to import only the new IDs.
+
+### Local
+
+```bash
+venv/bin/python db_cleaning/scripts/run_pipeline.py   # only if the Excel file or decisions changed
+python manage.py migrate
+python manage.py import_legacy_data --dry-run
+python manage.py import_legacy_data
+```
+
+### Production
+
+1. **Deploy and migrate.** Follow [Deploying a new version](#deploying-a-new-version) and
+   [Running migrations](#running-migrations).
+2. **Back up the database.**
+   ```bash
+   gcloud sql backups create --instance=vitec-admin-database --project=vitec-calibrations-admin
+   ```
+3. **Connect from your machine.** Run this in a separate terminal and leave it running:
+   ```bash
+   gcloud auth application-default login
+   sudo mkdir -p /cloudsql && sudo chown $USER /cloudsql
+   cloud-sql-proxy --unix-socket /cloudsql vitec-calibrations-admin:us-central1:vitec-admin-database
+   ```
+4. **Import with production settings.** Do a dry run first, and check the `Database :` line
+   it prints:
+   ```bash
+   export DJANGO_SETTINGS_MODULE=viteccalibrations.settings.production
+   export DB_PASSWORD="$(gcloud secrets versions access latest --secret=vitec-db-password --project=vitec-calibrations-admin)"
+   python manage.py import_legacy_data --dry-run
+   python manage.py import_legacy_data
+   unset DB_PASSWORD DJANGO_SETTINGS_MODULE
+   ```
+5. **Stop the proxy** with Ctrl+C. To undo the import, restore the backup:
+   ```bash
+   gcloud sql backups list --instance=vitec-admin-database --project=vitec-calibrations-admin
+   gcloud sql backups restore <BACKUP_ID> --restore-instance=vitec-admin-database --project=vitec-calibrations-admin
+   ```
+
+## Developer guide
+
+### Adding an instrument type
+
+Spell the instrument type string (for example `"Other"`) exactly the same everywhere.
+`Other` is a minimal example of a type with no measured values.
+
+**Every new type**
+
+| File | Change |
+|---|---|
+| `vitec/models.py` | Add a model that inherits from `Instrument` (e.g. `class Other(Instrument)`), with a `<name>_type` field for the subtype dropdown |
+| Migrations | Run `makemigrations` and `migrate` locally. Production needs the migrate job after deploying (see [Running migrations](#running-migrations)) |
+| `vitec/admin.py` | Register the model |
+| `data/types.json` | Add the type to `instrument_types`, and add a `<name>_types` list for the subtype dropdown |
+| `vitec/forms.py` | Add a form class for the type |
+| `vitec/views.py` | Add the form to the context in `add_instrument` and `add_instrument_service_order`. Add a branch in `service_order` that casts instruments to the new model |
+| `vitec/helper.py` | Add a branch for the type in `find_instrument_type`, `edit_instrument_post` and `edit_instrument_get` |
+| `vitec/templates/instrument-type-fields.html` | Add `<div id="<name>-fields" class="fields">` with the type's inputs. The dropdown's `data-dropdown-key` and `{% for %}` loop use the `types.json` key |
+| `static/js/customAddInstrument.js` | Add `'<Type>': '<name>-fields'` to `typeFieldIds` |
+| `vitec/so_pdf_generation.py` | Add a list for the type and the code that builds its table |
+| `vitec/management/commands/import_legacy_data.py` | Add the type to `CHILD_MODELS` and `SUBTYPE_LISTS` (only if the type is imported) |
+
+**If the type has measured values**
+
+| File | Change |
+|---|---|
+| `vitec/forms.py` | Add a `<Name>ValueForm` class |
+| `vitec/views.py` | Add a branch in `update_instrument_values`. Types without one get an error response |
+| `vitec/templates/service-order.html` | Add the value fields to the modal |
+| `static/js/customAddServiceOrder.js` | Add the field handling and an entry in `instrumentHandlers` (array fields) |
+
+**If the type has no measured values**
+
+| File | Change |
+|---|---|
+| `vitec/templates/service-order.html` | Add the type to the `{% if %}` that hides the OPEN (values) button, next to `"Pipette"`, `"Microscope"` and `"Other"` |
+
+### Adding fields to an instrument type
+
+| File | Change |
+|---|---|
+| `vitec/models.py` | Add the field to the model, then create and apply a migration |
+| `vitec/forms.py` | Add the field to the type's form class |
+| `vitec/templates/instrument-type-fields.html` | Add the input to the type's fields `div` |
+
+**Array fields** (several values stored in one field)
+
+| File | Change |
+|---|---|
+| `static/js/customAddInstrument.js` | Add the inputs and the code that combines them |
+| `vitec/helper.py` | Call the parser in `find_instrument_type`. Add the array to the context in `edit_instrument_post` and `edit_instrument_get` |
+
+**Value fields** (filled in on a service order)
+
+| File | Change |
+|---|---|
+| `vitec/forms.py` | Add the field to the type's `ValueForm` |
+| `vitec/templates/service-order.html` | Add the input to the modal |
+| `static/js/customAddServiceOrder.js` | For array fields, add the combining code and the toggle button |

@@ -1,0 +1,7 @@
+# Files `gcloud builds submit` does not upload, so they never end up in the
+# Docker image. Everything in .gitignore (secrets, venv, db_cleaning/ customer
+# data, local databases) is excluded, plus the git metadata itself.
+.gcloudignore
+.git
+.gitignore
+#!include:.gitignore
