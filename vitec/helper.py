@@ -138,7 +138,10 @@ def find_instrument_type(instrument_form, request):
     elif instrument_type == 'Refrigeration':
         print(request.POST)
         form = RefrigerationForm(request.POST)
-        context['refrigeration_form'] = form  
+        context['refrigeration_form'] = form
+    elif instrument_type == 'Other':
+        form = OtherForm(request.POST)
+        context['other_form'] = form
 
     if form.is_valid():
             add_instrument_type(form,parent_instrument,request)
@@ -232,7 +235,11 @@ def edit_instrument_post(request, instrument):
     elif instrument.instrument_type == 'Refrigeration':
         instrument = instrument.refrigeration
         form = RefrigerationForm(request.POST, instance=instrument)
-        context['refrigeration_form'] = form  
+        context['refrigeration_form'] = form
+    elif instrument.instrument_type == 'Other':
+        instrument = instrument.other
+        form = OtherForm(request.POST, instance=instrument)
+        context['other_form'] = form
 
     if instrument_form.is_valid() and form.is_valid():
         parent = instrument_form.save(commit=False)
@@ -308,7 +315,10 @@ def edit_instrument_get(instrument):
     elif instrument.instrument_type == 'Refrigeration':
         instrument = instrument.refrigeration
         form = RefrigerationForm(instance=instrument)
-        context['refrigeration_form'] = form  
+        context['refrigeration_form'] = form
+    elif instrument.instrument_type == 'Other':
+        instrument = instrument.other
+        context['other_form'] = OtherForm(instance=instrument)
 
     context['instrument_form'] = instrument_form
 

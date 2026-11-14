@@ -1204,6 +1204,52 @@
 </div>
 
 
+<!-- Other Fields-->
+<div id="other-fields" class="fields">
+
+    <!-- Other Type -->
+    <div class="row mb-4 pb-4 border-bottom custom-row align-items-center dropdown-container" data-dropdown-key="other_types">
+        <label for="other_type" class="col-sm-2 col-form-label custom-form-label">Other Type:</label>
+        <div class="col-auto">
+            <!-- Dropdown for other type with Bootstrap-Select -->
+            <select class="selectpicker" data-style="custom-toggle" id="otherTypeSelect" name="other_type" data-live-search="true" title="Select Other Type" data-width="100%" data-size="5">
+                <!-- Dynamically populated other type options -->
+                {% for other in other_types %}
+                    <option class="custom-dropdown" value="{{ other }}" {% if other_form.other_type.value == other %}selected{% endif %}>{{ other }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-auto plus_container_custom" id="urls" data-add-dropdown-option-url="{% url 'add-dropdown-option' %}" data-csrf="{{ csrf_token }}">
+            <button class=" add-option-btn">
+                <img src="{% static 'images/plus_icon.png' %}" alt="Add" width="14" height="14">
+            </button>
+        </div>
+        <div class="col-auto">
+            <input type="text" class="form-control new-option-input custom-input" style="display: none;">
+        </div>
+            <!-- Display validation errors -->
+            {% if other_form.other_type.errors %}
+                <div class="text-danger dropdown-error-custom ">
+                    {{ other_form.other_type.errors|join:", " }}
+                </div>
+            {% endif %}
+    </div>
+
+    <!-- Model -->
+    <div class="row mb-4 pb-4 border-bottom custom-row align-items-center">
+        <label for="other_model" class="col-sm-2 col-form-label custom-form-label">Model:</label>
+        <div class="col-sm-3 ">
+            <input type="text" class="form-control custom-input" id="other_model" name="other_model" value="{{ other_form.other_model.value | default:'' }}">
+            {% if other_form.other_model.errors %}
+                <div class="text-danger">
+                    {{ other_form.other_model.errors|join:", " }}
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+
 
 
 {% endblock %}

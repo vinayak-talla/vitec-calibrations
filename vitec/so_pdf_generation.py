@@ -79,6 +79,7 @@ def create_so_pdf(so_number):
     pH_meters = [i.phmeter for i in instruments if i.instrument_type == "pH Meter"]
     airflows = [i.airflow for i in instruments if i.instrument_type == "Airflow"]
     refrigerations = [i.refrigeration for i in instruments if i.instrument_type == "Refrigeration"]
+    others = [i.other for i in instruments if i.instrument_type == "Other"]
 
     phone_number = f"({institution.phone_number[:3]}) {institution.phone_number[3:6]}-{institution.phone_number[6:]}"
     date = service_order.date.strftime("%m/%d/%Y")
@@ -183,6 +184,12 @@ def create_so_pdf(so_number):
         refrigeration_data = [[str(i+1), r.id, r.make, r.refrigeration_model, r.refrigeration_type] for i, r in enumerate(refrigerations)]
         elements.append(Paragraph("Refrigerations", header_style))
         elements.append(create_table(refrigeration_data, ["#", "ID", "Make", "Model", "Refrigeration Type"], doc))
+        elements.append(Spacer(1, 24))
+
+    if others:
+        other_data = [[str(i+1), o.id, o.make, o.other_model, o.other_type] for i, o in enumerate(others)]
+        elements.append(Paragraph("Other", header_style))
+        elements.append(create_table(other_data, ["#", "ID", "Make", "Model", "Other Type"], doc))
         elements.append(Spacer(1, 24))
     
 

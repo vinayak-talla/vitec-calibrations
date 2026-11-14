@@ -1,5 +1,21 @@
 document.addEventListener('DOMContentLoaded', function () {
 
+    // Instrument type (as in types.json instrument_types) -> id of its fields div
+    // in instrument-type-fields.html. Add an entry here for a new instrument type.
+    const typeFieldIds = {
+        'Pipette': 'pipette-fields',
+        'RPM': 'rpm-fields',
+        'Temperature': 'temperature-fields',
+        'Microscope': 'microscope-fields',
+        'Timer': 'timer-fields',
+        'ThermoRPM': 'thermoRPM-fields',
+        'Balance': 'balance-fields',
+        'pH Meter': 'pH-meter-fields',
+        'Airflow': 'airflow-fields',
+        'Refrigeration': 'refrigeration-fields',
+        'Other': 'other-fields',
+    };
+
     if(document.getElementById('instrumentTypeSelect').getAttribute('data-instrument-type') != "None") {
         toggleFields() 
     }
@@ -9,144 +25,10 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     function toggleFields() {
-        // Get the selected instrument type from the clicked dropdown item
+        // Show only the fields div for the selected instrument type
         const instrumentType = document.getElementById('instrumentTypeSelect').value;
-
-        // Get references to the fields that should be shown or hidden based on selection
-        var pipetteFields = document.getElementById('pipette-fields');
-        var rpmFields = document.getElementById('rpm-fields');
-        var temperatureFields = document.getElementById('temperature-fields');
-        var microscopeFields = document.getElementById('microscope-fields');
-        var timerFields = document.getElementById('timer-fields');
-        var thermoRPMFields = document.getElementById('thermoRPM-fields');
-        var balanceFields = document.getElementById('balance-fields');
-        var pHMeterFields = document.getElementById('pH-meter-fields');
-        var airflowFields = document.getElementById('airflow-fields');
-        var refrigerationFields = document.getElementById('refrigeration-fields');
-
-        console.log(instrumentType)
-        // Toggle child form display
-        if (instrumentType === 'Pipette') {
-            pipetteFields.style.display = 'block';
-            rpmFields.style.display = 'none';
-            temperatureFields.style.display = 'none';
-            microscopeFields.style.display = 'none'
-            timerFields.style.display = 'none'
-            thermoRPMFields.style.display = 'none'
-            balanceFields.style.display = 'none'
-            pHMeterFields.style.display = 'none'
-            airflowFields.style.display = 'none'
-            refrigerationFields.style.display = 'none'
-        } else if (instrumentType === 'RPM') {
-            pipetteFields.style.display = 'none';
-            rpmFields.style.display = 'block';
-            temperatureFields.style.display = 'none';
-            microscopeFields.style.display = 'none'
-            timerFields.style.display = 'none'
-            thermoRPMFields.style.display = 'none'
-            balanceFields.style.display = 'none'
-            pHMeterFields.style.display = 'none'
-            airflowFields.style.display = 'none'
-            refrigerationFields.style.display = 'none'
-        } else if (instrumentType === 'Temperature') {
-            pipetteFields.style.display = 'none';
-            rpmFields.style.display = 'none';
-            temperatureFields.style.display = 'block';
-            microscopeFields.style.display = 'none'
-            timerFields.style.display = 'none'
-            thermoRPMFields.style.display = 'none'
-            balanceFields.style.display = 'none'
-            pHMeterFields.style.display = 'none'
-            airflowFields.style.display = 'none'
-            refrigerationFields.style.display = 'none'
-        } else if (instrumentType === 'Microscope') {
-            pipetteFields.style.display = 'none';
-            rpmFields.style.display = 'none';
-            temperatureFields.style.display = 'none';
-            microscopeFields.style.display = 'block'
-            timerFields.style.display = 'none'
-            thermoRPMFields.style.display = 'none'
-            balanceFields.style.display = 'none'
-            pHMeterFields.style.display = 'none'
-            airflowFields.style.display = 'none'
-            refrigerationFields.style.display = 'none'
-        }else if (instrumentType === 'Timer') {
-            pipetteFields.style.display = 'none';
-            rpmFields.style.display = 'none';
-            temperatureFields.style.display = 'none';
-            microscopeFields.style.display = 'none'
-            timerFields.style.display = 'block'
-            thermoRPMFields.style.display = 'none'
-            balanceFields.style.display = 'none'
-            pHMeterFields.style.display = 'none'
-            airflowFields.style.display = 'none'
-            refrigerationFields.style.display = 'none'
-        }else if (instrumentType === 'ThermoRPM') {
-            pipetteFields.style.display = 'none';
-            rpmFields.style.display = 'none';
-            temperatureFields.style.display = 'none';
-            microscopeFields.style.display = 'none'
-            timerFields.style.display = 'none'
-            thermoRPMFields.style.display = 'block'
-            balanceFields.style.display = 'none'
-            pHMeterFields.style.display = 'none'
-            airflowFields.style.display = 'none'
-            refrigerationFields.style.display = 'none'
-        }else if (instrumentType === 'Balance') {
-            pipetteFields.style.display = 'none';
-            rpmFields.style.display = 'none';
-            temperatureFields.style.display = 'none';
-            microscopeFields.style.display = 'none'
-            timerFields.style.display = 'none'
-            thermoRPMFields.style.display = 'none'
-            balanceFields.style.display = 'block'
-            pHMeterFields.style.display = 'none'
-            airflowFields.style.display = 'none'
-            refrigerationFields.style.display = 'none'
-        }else if (instrumentType === 'pH Meter') {
-            pipetteFields.style.display = 'none';
-            rpmFields.style.display = 'none';
-            temperatureFields.style.display = 'none';
-            microscopeFields.style.display = 'none'
-            timerFields.style.display = 'none'
-            thermoRPMFields.style.display = 'none'
-            balanceFields.style.display = 'none'
-            pHMeterFields.style.display = 'block'
-            airflowFields.style.display = 'none'
-            refrigerationFields.style.display = 'none'
-        }else if (instrumentType === 'Airflow') {
-            pipetteFields.style.display = 'none';
-            rpmFields.style.display = 'none';
-            temperatureFields.style.display = 'none';
-            microscopeFields.style.display = 'none'
-            timerFields.style.display = 'none'
-            thermoRPMFields.style.display = 'none'
-            balanceFields.style.display = 'none'
-            pHMeterFields.style.display = 'none'
-            airflowFields.style.display = 'block'
-            refrigerationFields.style.display = 'none'
-        }else if (instrumentType === 'Refrigeration') {
-            pipetteFields.style.display = 'none';
-            rpmFields.style.display = 'none';
-            temperatureFields.style.display = 'none';
-            microscopeFields.style.display = 'none'
-            timerFields.style.display = 'none'
-            thermoRPMFields.style.display = 'none'
-            balanceFields.style.display = 'none'
-            pHMeterFields.style.display = 'none'
-            airflowFields.style.display = 'none'
-            refrigerationFields.style.display = 'block'
-        } else {
-            pipetteFields.style.display = 'none';
-            rpmFields.style.display = 'none';
-            temperatureFields.style.display = 'none';
-            microscopeFields.style.display = 'none'
-            timerFields.style.display = 'none'
-            thermoRPMFields.style.display = 'none'
-            balanceFields.style.display = 'none'
-            pHMeterFields.style.display = 'none'
-            airflowFields.style.display = 'none'
-            refrigerationFields.style.display = 'none'
+        for (const [type, fieldsId] of Object.entries(typeFieldIds)) {
+            document.getElementById(fieldsId).style.display = type === instrumentType ? 'block' : 'none';
         }
     }
 

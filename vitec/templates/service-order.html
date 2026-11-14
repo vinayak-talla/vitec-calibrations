@@ -103,7 +103,7 @@
             <td id="instrument_type{{ instrument.id }}">{{ instrument.instrument_type }}</td>
             <td>{{ instrument.make }}</td>
             <td>
-                {% if instrument.instrument_type != "Pipette" and instrument.instrument_type != "Microscope"%}
+                {% if instrument.instrument_type != "Pipette" and instrument.instrument_type != "Microscope" and instrument.instrument_type != "Other" %}
                     <button type="button" class="btn open-btn btn-sm " data-bs-toggle="modal"
                             data-bs-target="#valuesModal{{ instrument.id }}">
                         OPEN

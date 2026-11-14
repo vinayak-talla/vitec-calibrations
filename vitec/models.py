@@ -1,5 +1,15 @@
+from django.core.validators import validate_email
 from django.db import models
 from django.contrib.postgres.fields import ArrayField
+
+
+# Placeholder for institutions whose email isn't known yet (migrated data).
+UNKNOWN_EMAIL = "Unknown"
+
+def validate_email_or_unknown(value):
+    """A real email address, or exactly UNKNOWN_EMAIL."""
+    if value != UNKNOWN_EMAIL:
+        validate_email(value)
 
 
 class Institution(models.Model):
@@ -9,7 +19,7 @@ class Institution(models.Model):
     contact = models.CharField(max_length=120)
     address = models.CharField(max_length=200)
     phone_number = models.CharField(max_length=10)
-    email = models.EmailField(max_length=100)
+    email = models.CharField(max_length=100, validators=[validate_email_or_unknown])
     class Meta:
         # Ensure no duplicate combinations of name and contact
         unique_together = ['name', 'contact']
@@ -230,6 +240,16 @@ class Refrigeration(Instrument):
     def save(self, *args, **kwargs):
         if not self.refrigeration_model.strip():  # Replace empty or whitespace-only values
             self.refrigeration_model = "N/A"
+        super().save(*args, **kwargs)
+
+# Instruments that don't fit the other types and/or have no measured values
+# (e.g. electrical-safety-only analyzers).
+class Other(Instrument):
+    other_type = models.CharField(max_length=100)
+    other_model = models.CharField(max_length=50, blank=True, default="N/A")
+    def save(self, *args, **kwargs):
+        if not self.other_model.strip():  # Replace empty or whitespace-only values
+            self.other_model = "N/A"
         super().save(*args, **kwargs)
 
 

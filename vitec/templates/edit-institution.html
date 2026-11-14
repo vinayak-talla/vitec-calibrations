@@ -48,7 +48,7 @@
             </div>
 
             <div class="modal-footer justify-content-center">
-                <form method="POST" id="delete-form" action="{% url 'delete-institution' form.name.value %}">
+                <form method="POST" id="delete-form" action="{% url 'delete-institution' form.instance.pk %}">
                     {% csrf_token %}
                     <button type="submit" class="btn del-btn me-4" data-bs-dismiss="modal" id="confirm-delete">Yes</button>
                 </form>

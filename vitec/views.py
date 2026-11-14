@@ -86,12 +86,12 @@ def view_institutions(request):
                                                       'is_full': len(page_obj)})
 
 
-def edit_institution(request, institution_name):
+def edit_institution(request, institution_id):
     if not request.user.is_authenticated:
         messages.warning(request, 'Restricted Access. You must login before accessing Vitec Admin.')
         return redirect('login')
-    
-    institution = get_object_or_404(Institution, name=institution_name)
+
+    institution = get_object_or_404(Institution, pk=institution_id)
 
     if request.method == "POST":
         form = InstitutionForm(request.POST, instance=institution)
@@ -125,20 +125,21 @@ def edit_institution(request, institution_name):
         'phone_part3': phone_part3,
     })
     
-def delete_institution(request, institution_name):
+def delete_institution(request, institution_id):
     if not request.user.is_authenticated:
         messages.warning(request, 'Restricted Access. You must login before accessing Vitec Admin.')
         return redirect('login')
-    
-    institution = get_object_or_404(Institution, name=institution_name)
-    
+
+    institution = get_object_or_404(Institution, pk=institution_id)
+
     if request.method == "POST":
+        institution_name = institution.name
         institution.delete()
         messages.success(request, f"Institution '{institution_name}' has been deleted successfully.")
         return redirect('view-institutions')  # Adjust to your view's URL name
 
     messages.error(request, "Invalid request method.")
-    return redirect('edit_institution', institution_name=institution_name) 
+    return redirect('edit-institution', institution_id=institution_id)
 
 
 def add_instrument(request):
@@ -174,6 +175,7 @@ def add_instrument(request):
         'pH_meter_form': PHMeterForm(),
         'airflow_form': AirflowForm(),
         'refrigeration_form': RefrigerationForm(),
+        'other_form': OtherForm(),
         'institutions': Institution.objects.all()
         }
     context.update(load_instrument_types())
@@ -375,6 +377,8 @@ def service_order(request, so_number):
             context.update(load_instrument_types())
         elif instrument.instrument_type == "Refrigeration":
             cast_so_instruments.append(Refrigeration.objects.get(id=instrument.id))
+        elif instrument.instrument_type == "Other":
+            cast_so_instruments.append(Other.objects.get(id=instrument.id))
 
     paginator = Paginator(cast_so_instruments, 10)  
     page_number = request.GET.get('page', 1)
@@ -416,9 +420,13 @@ def update_instrument_values(request, instrument_id):
             form = AirflowValueForm(request.POST, instance= instrument.airflow)
         elif instrument_type == 'Refrigeration':
             form = RefrigerationValueForm(request.POST, instance= instrument.refrigeration)
+        elif instrument_type == 'Temperature':
+            form = TemperatureValueForm(request.POST, instance=instrument.temperature)
+        elif instrument_type == 'ThermoRPM':
+            form = ThermoRPMValueForm(request.POST, instance=instrument.thermorpm)
         else:
-            temp_instrument = instrument.temperature  # Cast to Temperature child model
-            form = TemperatureValueForm(request.POST, instance=temp_instrument)
+            # Types without measured values (Pipette, Microscope, Other) have no values modal.
+            return JsonResponse({'success': False, 'errors': {'__all__': [f"{instrument_type} has no measured values."]}})
 
         if form.is_valid():
             form.save()  # Saves the cleaned data to the model
@@ -545,6 +553,7 @@ def add_instrument_service_order(request, so_number):
         'pH_meter_form': PHMeterForm(),
         'airflow_form': AirflowForm(),
         'refrigeration_form': RefrigerationForm(),
+        'other_form': OtherForm(),
         'institutions': Institution.objects.all(),
         'so_number': so_number
         }

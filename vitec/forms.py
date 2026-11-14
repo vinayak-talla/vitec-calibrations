@@ -22,6 +22,14 @@ class InstitutionForm(forms.ModelForm):
             raise forms.ValidationError('Phone number must contain only digits.')
         return phone_number
 
+    def clean_email(self):
+        # Accept 'unknown' in any case and store it as the UNKNOWN_EMAIL placeholder;
+        # anything else must be a real address (checked by the model's validator).
+        email = self.cleaned_data.get('email', '').strip()
+        if email.lower() == UNKNOWN_EMAIL.lower():
+            return UNKNOWN_EMAIL
+        return email
+
     def clean(self):
         cleaned_data = super().clean()
         name = cleaned_data.get('name')
@@ -144,6 +152,16 @@ class RefrigerationForm(forms.ModelForm):
     class Meta:
         model = Refrigeration
         fields = '__all__'
+
+class OtherForm(forms.ModelForm):
+    other_model = forms.CharField(
+        max_length=50,
+        required=False,
+        initial='',  # Set initial value to empty
+    )
+    class Meta:
+        model = Other
+        fields = ['other_type', 'other_model']
 
 
 

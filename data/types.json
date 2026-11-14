@@ -9,7 +9,8 @@
         "Balance",
         "pH Meter",
         "Airflow",
-        "Refrigeration"
+        "Refrigeration",
+        "Other"
     ],
     "unit_types": [
         "g",
@@ -27,52 +28,112 @@
         "Multi 8 Channel",
         "Multi 12 Channel",
         "Repeater",
-        "Last time",
-        "Add Test",
-        "IDKKKK",
-        "Demo"
+        "Electronic Single Channel",
+        "Multi 4 Channel",
+        "Multi 7 Channel",
+        "Multi 16 Channel",
+        "Multi Channel",
+        "Fixed Multi 8 Channel",
+        "Electronic Multi 8 Channel",
+        "Electronic Multi 12 Channel",
+        "Electronic Multi 16 Channel",
+        "Bottle Dispenser",
+        "Pipette Controller",
+        "Glass Pipette",
+        "Diluter",
+        "Unknown"
     ],
     "rpm_types": [
         "Centrifuge",
         "Vortex Spinner",
         "Mini-Centrifuge",
-        "RPM Test",
-        "ffewwede"
+        "Microcentrifuge",
+        "Microplate Centrifuge",
+        "Rocker",
+        "Rotator",
+        "Shaker",
+        "Stirrer",
+        "Homogenizer",
+        "Tachometer"
     ],
     "temperature_types": [
         "Digital Thermometer",
         "Glass Thermometer",
         "DTH",
-        "Tetsifnfgmd"
+        "Surface Thermometer",
+        "Infrared Thermometer",
+        "Incubator",
+        "Water Bath",
+        "Dry Bath/Heat Block",
+        "Thermal Cycler",
+        "Hybridizer",
+        "Slide Warmer",
+        "Hot Plate",
+        "Oven",
+        "Evaporator"
     ],
     "microscope_types": [
         "Compound",
         "Stereo",
         "Electron",
-        "Tetsfjgk"
+        "Inverted",
+        "Unknown"
     ],
     "timer_types": [
         "Digital",
-        "IDK"
+        "Single Line",
+        "2 Line",
+        "3 Line",
+        "4 Line",
+        "Stopwatch"
     ],
     "thermoRPM_types": [
-        "Test 1",
-        "Test 2"
+        "Refrigerated Centrifuge",
+        "Incubating Centrifuge",
+        "Thermomixer",
+        "Heated Shaker",
+        "Hot Plate Stirrer"
     ],
     "balance_types": [
-        "Test 1",
-        "Test 2",
-        "test3"
+        "Balance",
+        "Analytical Balance",
+        "Top Loader Balance",
+        "Scale"
     ],
     "airflow_types": [
         "Biosafety Cabinet",
         "Fume Hood",
         "PCR Work Station",
-        "test4"
+        "Grossing Station",
+        "Laminar Flow Cabinet",
+        "Exhaust Canopy",
+        "Exhaust System",
+        "Other"
     ],
     "refrigeration_types": [
         "Refrigerator",
         "Freezer",
-        "Refrigerator/Freezer"
+        "Refrigerator/Freezer",
+        "Ultra Low Freezer",
+        "Walk-In Refrigerator"
+    ],
+    "other_types": [
+        "Analyzer",
+        "Coverslipper",
+        "Embedding Center",
+        "Glassware",
+        "Imaging System",
+        "Inoculator",
+        "Microscope Light Source",
+        "Nucleic Acid Extractor",
+        "Power Adapter",
+        "Safety Shower/Eye Wash",
+        "Slide Processor",
+        "Slide Stainer",
+        "Slide/Cassette Printer",
+        "Tissue Processor",
+        "Ultrasonic Cleaner",
+        "Vacuum Pump",
+        "Wax Trimmer"
     ]
 }

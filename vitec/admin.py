@@ -13,6 +13,7 @@ admin.site.register(Airflow)
 admin.site.register(Balance)
 admin.site.register(Refrigeration)
 admin.site.register(PHMeter)
+admin.site.register(Other)
 admin.site.register(Service_Order)
 
 

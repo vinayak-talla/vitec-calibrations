@@ -30,7 +30,7 @@
 {% if is_full %}
     {% for institution in page_obj %}
         <tr class="{% cycle 'row-light' 'row-dark' %}">
-            <td><a href="{% url 'edit-institution' institution.name %}" class="table-row-link">{{ institution.name }}</a></td>
+            <td><a href="{% url 'edit-institution' institution.id %}" class="table-row-link">{{ institution.name }}</a></td>
             <td>{{ institution.contact }}</td>
             <td>{{ institution.phone_number }}</td>
             <td>{{ institution.email }}</td>
