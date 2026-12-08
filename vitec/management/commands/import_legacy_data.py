@@ -5,6 +5,8 @@
 
 Reads the CSVs written by the db_cleaning pipeline (see db_cleaning/README.md):
     institutions.csv, instrument_institution_map.csv, instrument_fields.csv
+Every subtype must already be a dropdown option (DropdownOption), unless
+--add-missing-options is given, which adds the missing ones in the same transaction.
 
 Behaviour:
   - Everything runs in one transaction: any error rolls back the whole import.
@@ -18,7 +20,6 @@ Behaviour:
   - Each instrument is validated with full_clean() before it is saved.
 """
 import csv
-import json
 from collections import Counter
 from pathlib import Path
 
@@ -27,21 +28,8 @@ from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError
 from django.db import connection, transaction
 
-from vitec.models import (Airflow, Balance, Institution, Instrument, Microscope, Other,
-                          PHMeter, Pipette, Refrigeration, RPM, Temperature, ThermoRPM, Timer)
-
-CHILD_MODELS = {
-    "Pipette": Pipette, "RPM": RPM, "Temperature": Temperature, "Microscope": Microscope,
-    "Timer": Timer, "ThermoRPM": ThermoRPM, "Balance": Balance, "pH Meter": PHMeter,
-    "Airflow": Airflow, "Refrigeration": Refrigeration, "Other": Other,
-}
-# instrument_type -> types.json key of its subtype dropdown
-SUBTYPE_LISTS = {
-    "Pipette": "pipette_types", "RPM": "rpm_types", "Temperature": "temperature_types",
-    "Microscope": "microscope_types", "Timer": "timer_types", "ThermoRPM": "thermoRPM_types",
-    "Balance": "balance_types", "Airflow": "airflow_types",
-    "Refrigeration": "refrigeration_types", "Other": "other_types",
-}
+from vitec.models import (INSTRUMENT_MODELS as CHILD_MODELS, INSTRUMENT_TYPES, SUBTYPE_LISTS,
+                          Balance, DropdownOption, Institution, Instrument, Pipette)
 INSTITUTION_FIELDS = ["name", "department", "contact", "address", "phone_number", "email"]
 
 
@@ -66,8 +54,11 @@ class Command(BaseCommand):
                             help="Run the whole import, then roll it back.")
         parser.add_argument("--skip-existing", action="store_true",
                             help="Skip instruments whose ID is already in the database.")
+        parser.add_argument("--add-missing-options", action="store_true",
+                            help="Add subtypes that aren't dropdown options yet as new options "
+                                 "(instead of stopping).")
 
-    def handle(self, *args, data_dir, dry_run, skip_existing, **options):
+    def handle(self, *args, data_dir, dry_run, skip_existing, add_missing_options, **options):
         data_dir = Path(data_dir)
         institutions = read_csv(data_dir / "institutions.csv")
         links = {r["instrument_id"]: r["institution_id"] for r in read_csv(data_dir / "instrument_institution_map.csv")}
@@ -79,7 +70,7 @@ class Command(BaseCommand):
         self.stdout.write(f"Mode     : {'DRY RUN (nothing will be saved)' if dry_run else 'IMPORT'}")
         self.stdout.write(f"Before   : {Institution.objects.count()} institutions, {Instrument.objects.count()} instruments")
 
-        self.check_inputs(institutions, links, instruments)
+        missing_options = self.check_inputs(institutions, links, instruments, add_missing_options)
 
         existing = set(Instrument.objects.filter(id__in=[i["instrument_id"] for i in instruments])
                        .values_list("id", flat=True))
@@ -90,6 +81,12 @@ class Command(BaseCommand):
 
         try:
             with transaction.atomic():
+                if missing_options:
+                    DropdownOption.objects.bulk_create(
+                        DropdownOption(list_key=key, value=value) for key, value in missing_options)
+                    self.stdout.write(f"Dropdown options added: {len(missing_options)}")
+                    for key, value in missing_options:
+                        self.stdout.write(f"    {key}: {value}")
                 inst_by_pipeline_id, created, reused = self.import_institutions(institutions)
                 per_type, skipped = self.import_instruments(instruments, links, inst_by_pipeline_id, existing)
                 self.stdout.write(f"Institutions: {created} created, {reused} already existed")
@@ -104,27 +101,49 @@ class Command(BaseCommand):
             return
         self.stdout.write(self.style.SUCCESS("Import complete."))
 
-    def check_inputs(self, institutions, links, instruments):
-        """Fail before touching the database if the CSVs don't fit together."""
+    def check_inputs(self, institutions, links, instruments, add_missing_options):
+        """Fail before touching the database if the CSVs don't fit together.
+
+        Returns the (list_key, value) dropdown options to create when
+        add_missing_options is set.
+        """
         problems = []
         pipeline_ids = {r["institution_id"] for r in institutions}
         pairs = Counter((r["name"], r["contact"]) for r in institutions)
         problems += [f"duplicate institution {p}" for p, n in pairs.items() if n > 1]
         ids = Counter(r["instrument_id"] for r in instruments)
         problems += [f"duplicate instrument ID {i!r}" for i, n in ids.items() if n > 1]
-        vocab = json.loads((Path(settings.BASE_DIR) / "data" / "types.json").read_text(encoding="utf-8"))
+        options = {}  # list_key -> {lowercase value: stored value}
+        for key, value in DropdownOption.objects.values_list("list_key", "value"):
+            options.setdefault(key, {})[value.lower()] = value
+        missing = {}
         for r in instruments:
-            itype = r["instrument_type"]
-            if itype not in CHILD_MODELS or itype not in vocab["instrument_types"]:
+            itype, subtype = r["instrument_type"], r["subtype"]
+            if itype not in CHILD_MODELS or itype not in INSTRUMENT_TYPES:
                 problems.append(f"{r['instrument_id']}: unknown instrument type {itype!r}")
-            elif itype in SUBTYPE_LISTS and r["subtype"] not in vocab.get(SUBTYPE_LISTS[itype], []):
-                problems.append(f"{r['instrument_id']}: subtype {r['subtype']!r} is not in types.json "
-                                f"{SUBTYPE_LISTS[itype]} (the edit page couldn't show it)")
+                continue
+            if itype not in SUBTYPE_LISTS:
+                continue
+            key = SUBTYPE_LISTS[itype][0]
+            stored = options.get(key, {}).get(subtype.lower())
+            if stored == subtype:
+                continue
+            if stored is not None:
+                problems.append(f"{r['instrument_id']}: subtype {subtype!r} differs only in capitalization "
+                                f"from the {key} option {stored!r}")
+            elif not subtype.strip() or len(subtype) > 100:
+                problems.append(f"{r['instrument_id']}: subtype {subtype!r} can't be a dropdown option")
+            elif add_missing_options:
+                missing.setdefault((key, subtype.lower()), (key, subtype))
+            else:
+                problems.append(f"{r['instrument_id']}: subtype {subtype!r} is not a {key} option "
+                                f"(add it in the app, or rerun with --add-missing-options)")
             if links.get(r["instrument_id"]) not in pipeline_ids:
                 problems.append(f"{r['instrument_id']}: no institution link")
         if problems:
             shown = "\n  ".join(problems[:25])
             raise CommandError(f"{len(problems)} problem(s) in the input files, nothing imported:\n  {shown}")
+        return sorted(missing.values())
 
     def import_institutions(self, rows):
         by_pipeline_id, created, reused = {}, 0, 0

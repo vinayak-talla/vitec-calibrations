@@ -4,7 +4,9 @@
 .env
 
 # Local environments and databases
-venv/
+# venv is a link to venv.nosync (the .nosync name keeps iCloud from syncing it)
+venv
+venv.nosync/
 *.sqlite3
 
 # Data migration workspace: holds customer names, emails and phone numbers

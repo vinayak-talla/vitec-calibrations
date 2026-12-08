@@ -4,12 +4,15 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.utils.timezone import now
 from django.contrib import messages
 from django.contrib.auth.decorators import login_not_required
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
+from django.views.decorators.http import require_POST
 from .forms import *
 from .models import *
 from django.db.models import Case, When
 from django.core.paginator import Paginator
 from .helper import get_paginated_page_range, parse_phone_number, find_instrument_type, form_not_valid, edit_instrument_post, edit_instrument_get, add_instrument_valid
-from .utils import add_dropdown_option, load_instrument_types
+from .utils import dropdown_context
 from django.db.models import Max
 from .so_pdf_generation import create_so_pdf
 import os, csv
@@ -155,25 +158,38 @@ def add_instrument(request):
         'other_form': OtherForm(),
         'institutions': Institution.objects.all()
         }
-    context.update(load_instrument_types())
+    context.update(dropdown_context())
 
     return render(request, 'add-instrument.html', context)
 
 
+@require_POST
 def add_dropdown_option_view(request):
-    """Handle AJAX request to add a new option to a dropdown."""
-    if request.method == "POST":
-        dropdown_key = request.POST.get("dropdown_key", "").strip()
-        new_option = request.POST.get("new_option", "").strip()
+    """AJAX: add an option to one of the subtype dropdowns (the + button).
 
-        if dropdown_key and new_option:
-            added = add_dropdown_option(dropdown_key, new_option)
-            if added:
-                return JsonResponse({"success": True, "message": f"'{new_option}' added successfully to {dropdown_key}."})
-            else:
-                return JsonResponse({"success": False, "message": f"'{new_option}' already exists in {dropdown_key}."})
+    Responds with the option's stored spelling in "value". If the option already
+    exists (in any capitalization), success is false and "value" is the existing
+    option, so the page can select it instead of adding a duplicate.
+    """
+    dropdown_key = request.POST.get("dropdown_key", "")
+    if dropdown_key not in DropdownOption.ListKey.values:
+        return JsonResponse({"success": False, "message": "This dropdown can't be added to."}, status=400)
 
-    return JsonResponse({"success": False, "message": "Invalid request."})
+    option = DropdownOption(list_key=dropdown_key, value=request.POST.get("new_option", ""),
+                            created_by=request.user)
+    try:
+        option.full_clean()  # trims the value, checks length and the unique constraint
+        with transaction.atomic():
+            option.save()
+    except (ValidationError, IntegrityError) as exc:
+        existing = DropdownOption.objects.filter(list_key=dropdown_key, value__iexact=option.value).first()
+        if existing:
+            return JsonResponse({"success": False, "value": existing.value,
+                                 "message": f"'{existing.value}' is already an option."})
+        messages_ = exc.messages if isinstance(exc, ValidationError) else ["Could not add this option."]
+        return JsonResponse({"success": False, "message": " ".join(messages_)}, status=400)
+
+    return JsonResponse({"success": True, "value": option.value, "message": f"'{option.value}' added."})
 
 
 def view_instruments(request):
@@ -208,7 +224,7 @@ def edit_instrument(request, instrument_id):
         'timestamp': now().timestamp(),
         'institutions': Institution.objects.all()
     }
-    context.update(load_instrument_types())
+    context.update(dropdown_context())
 
     if request.method == "POST":
         valid_post,data = edit_instrument_post(request,instrument)
@@ -332,7 +348,7 @@ def service_order(request, so_number):
             cast_so_instruments.append(PHMeter.objects.get(id=instrument.id))
         elif instrument.instrument_type == "Airflow":
             cast_so_instruments.append(Airflow.objects.get(id=instrument.id))
-            context.update(load_instrument_types())
+            context.update(dropdown_context())
         elif instrument.instrument_type == "Refrigeration":
             cast_so_instruments.append(Refrigeration.objects.get(id=instrument.id))
         elif instrument.instrument_type == "Other":
@@ -418,7 +434,7 @@ def edit_instrument_service_order(request, so_number, instrument_id):
         'so_number': so_number,
         'institutions': Institution.objects.all()
     }
-    context.update(load_instrument_types())
+    context.update(dropdown_context())
 
     if request.method == "POST":
         valid_post,data = edit_instrument_post(request,instrument)
@@ -499,7 +515,7 @@ def add_instrument_service_order(request, so_number):
         'institutions': Institution.objects.all(),
         'so_number': so_number
         }
-    context.update(load_instrument_types())
+    context.update(dropdown_context())
 
     return render(request, 'add-instrument-service-order.html', context)
 

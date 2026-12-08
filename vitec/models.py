@@ -1,5 +1,7 @@
+from django.conf import settings
 from django.core.validators import validate_email
 from django.db import models
+from django.db.models.functions import Lower
 from django.contrib.postgres.fields import ArrayField
 
 
@@ -263,3 +265,87 @@ class Service_Order(models.Model):
     def __str__(self):
         return f"{self.so_number} {self.date} {self.institution}"
 
+
+# --- Dropdown options --------------------------------------------------------
+# Fixed lists. They are tied to code (each instrument type has its own model and
+# form, and unit/evaluation values drive calculations), so they live here, not in
+# the database, and can't be added to from the app.
+INSTRUMENT_TYPES = ["Pipette", "RPM", "Temperature", "Microscope", "Timer", "ThermoRPM",
+                    "Balance", "pH Meter", "Airflow", "Refrigeration", "Other"]
+UNIT_TYPES = ["g", "kg", "lb"]
+EVALUATION_TYPES = ["PASS", "FAIL"]
+
+
+class DropdownOption(models.Model):
+    """One choice in an instrument subtype dropdown (Pipette Type, RPM Type, ...).
+
+    Stored in the database so options added with the + button survive deploys and
+    are shared by every Cloud Run instance. Templates get them via
+    vitec.utils.dropdown_context().
+    """
+
+    class ListKey(models.TextChoices):
+        # value = the template variable / data-dropdown-key of the dropdown
+        PIPETTE = "pipette_types", "Pipette Type"
+        RPM = "rpm_types", "RPM Type"
+        TEMPERATURE = "temperature_types", "Temperature Type"
+        MICROSCOPE = "microscope_types", "Microscope Type"
+        TIMER = "timer_types", "Timer Type"
+        THERMO_RPM = "thermoRPM_types", "ThermoRPM Type"
+        BALANCE = "balance_types", "Balance Type"
+        AIRFLOW = "airflow_types", "Airflow Type"
+        REFRIGERATION = "refrigeration_types", "Refrigeration Type"
+        OTHER = "other_types", "Other Type"
+
+    list_key = models.CharField("dropdown", max_length=30, choices=ListKey.choices)
+    # Same max_length as the instrument subtype fields the value is saved into.
+    value = models.CharField(max_length=100)
+    created_at = models.DateTimeField(auto_now_add=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
+                                   on_delete=models.SET_NULL, related_name="+")
+
+    class Meta:
+        ordering = ["list_key", "id"]  # options show in the order they were added
+        constraints = [
+            models.UniqueConstraint(
+                Lower("value"), "list_key", name="unique_dropdown_option_per_list",
+                violation_error_message="That option is already in this dropdown.",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.get_list_key_display()}: {self.value}"
+
+    def clean_fields(self, exclude=None):
+        # Trim and collapse whitespace so "Hot  Plate " and "Hot Plate" are the same
+        # option. Done before field validation so an all-spaces value counts as blank.
+        self.value = " ".join((self.value or "").split())
+        super().clean_fields(exclude=exclude)
+
+    def usage_count(self):
+        """How many instruments currently use this option."""
+        model, field = SUBTYPE_FIELDS[self.list_key]
+        return model.objects.filter(**{f"{field}__iexact": self.value}).count()
+
+
+# instrument_type -> the model, its subtype dropdown and the field the subtype is saved in.
+# pH Meter has no subtype.
+INSTRUMENT_MODELS = {
+    "Pipette": Pipette, "RPM": RPM, "Temperature": Temperature, "Microscope": Microscope,
+    "Timer": Timer, "ThermoRPM": ThermoRPM, "Balance": Balance, "pH Meter": PHMeter,
+    "Airflow": Airflow, "Refrigeration": Refrigeration, "Other": Other,
+}
+SUBTYPE_LISTS = {
+    "Pipette": (DropdownOption.ListKey.PIPETTE, "pipette_type"),
+    "RPM": (DropdownOption.ListKey.RPM, "rpm_type"),
+    "Temperature": (DropdownOption.ListKey.TEMPERATURE, "temperature_type"),
+    "Microscope": (DropdownOption.ListKey.MICROSCOPE, "microscope_type"),
+    "Timer": (DropdownOption.ListKey.TIMER, "timer_type"),
+    "ThermoRPM": (DropdownOption.ListKey.THERMO_RPM, "thermoRPM_type"),
+    "Balance": (DropdownOption.ListKey.BALANCE, "balance_type"),
+    "Airflow": (DropdownOption.ListKey.AIRFLOW, "airflow_type"),
+    "Refrigeration": (DropdownOption.ListKey.REFRIGERATION, "refrigeration_type"),
+    "Other": (DropdownOption.ListKey.OTHER, "other_type"),
+}
+# list_key -> (model, field), e.g. "rpm_types" -> (RPM, "rpm_type")
+SUBTYPE_FIELDS = {key: (INSTRUMENT_MODELS[itype], field) for itype, (key, field) in SUBTYPE_LISTS.items()}

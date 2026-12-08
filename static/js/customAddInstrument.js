@@ -1,6 +1,6 @@
 document.addEventListener('DOMContentLoaded', function () {
 
-    // Instrument type (as in types.json instrument_types) -> id of its fields div
+    // Instrument type (as in INSTRUMENT_TYPES in vitec/models.py) -> id of its fields div
     // in instrument-type-fields.html. Add an entry here for a new instrument type.
     const typeFieldIds = {
         'Pipette': 'pipette-fields',
@@ -131,22 +131,24 @@ document.addEventListener('DOMContentLoaded', function () {
                     })
                         .then(response => response.json())
                         .then(data => {
-                            if (data.success) {
-                                const option = document.createElement('option');
-                                option.value = newOption;
-                                option.textContent = newOption;
-                                selectElement.appendChild(option);
+                            // data.value is the option as stored: the new one, or the
+                            // existing one when it was already in the list.
+                            if (data.value) {
+                                let option = Array.from(selectElement.options).find(o => o.value === data.value);
+                                if (!option) {
+                                    option = document.createElement('option');
+                                    option.className = 'custom-dropdown';
+                                    option.value = data.value;
+                                    option.textContent = data.value;  // textContent: never parsed as HTML
+                                    selectElement.appendChild(option);
+                                }
                                 option.selected = true;
                                 $(selectElement).selectpicker('refresh');
-
-                                inputField.style.display = 'none';
-                                inputField.value = '';
-
+                            } else if (!data.success) {
+                                alert(data.message || 'Could not add this option.');
                             }
-                            else {
-                                inputField.style.display = 'none';
-                                inputField.value = '';
-                            } 
+                            inputField.style.display = 'none';
+                            inputField.value = '';
                         })
                         .catch(error => {
                             console.error("Error:", error);

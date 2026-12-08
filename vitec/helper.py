@@ -1,7 +1,7 @@
 from django.contrib import messages
 from django.shortcuts import redirect, render
 from .forms import *
-from .utils import load_instrument_types
+from .utils import dropdown_context
 from .models import Institution
 
 
@@ -151,7 +151,7 @@ def find_instrument_type(instrument_form, request):
 
 def form_not_valid(request, context):
     messages.error(request, 'There was an error with your submission. Please correct the errors below.')
-    context.update(load_instrument_types())
+    context.update(dropdown_context())
     context["institutions"] = Institution.objects.all()
 
     # Map URLs or view names to templates

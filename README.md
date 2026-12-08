@@ -16,6 +16,7 @@ orders, enter measured values, and generate service order PDFs and labels.
 - [Secrets](#secrets)
 - [Importing legacy Excel data](#importing-legacy-excel-data)
 - [Developer guide](#developer-guide)
+  - [Dropdown options](#dropdown-options)
   - [Adding an instrument type](#adding-an-instrument-type)
   - [Adding fields to an instrument type](#adding-fields-to-an-instrument-type)
 
@@ -28,7 +29,6 @@ orders, enter measured values, and generate service order PDFs and labels.
 | `vitec/` | The main app: models, forms, views, templates, PDF generation |
 | `vitec/management/commands/` | `import_legacy_data` command |
 | `static/` | CSS, JavaScript, Bootstrap, images |
-| `data/types.json` | Dropdown values (instrument types and their subtypes) |
 | `db_cleaning/` | Legacy Excel cleaning pipeline. **Local only, gitignored** (contains customer data) |
 
 Instruments use Django multi-table inheritance: `Instrument` holds the shared fields, and each
@@ -45,10 +45,16 @@ type (`Pipette`, `RPM`, `Temperature`, `Microscope`, `Timer`, `ThermoRPM`, `Bala
 ### First-time setup
 
 ```bash
-python3 -m venv venv
+python3.13 -m venv venv.nosync
+ln -s venv.nosync venv
 source venv/bin/activate
 pip install -r requirements.txt
 ```
+
+If the project folder syncs to iCloud (for example on the Desktop), a venv named
+`*.nosync` keeps iCloud from syncing it. Otherwise iCloud can make conflicting copies of
+installed files such as `0001_initial 2.py`, which break Django. The `venv` link keeps the
+usual commands working. Outside iCloud, a plain `python3.13 -m venv venv` is fine.
 
 Create these three files in the project root. All are gitignored; never commit them.
 
@@ -304,6 +310,23 @@ python manage.py import_legacy_data
 
 ## Developer guide
 
+### Dropdown options
+
+| Dropdown | Where it lives | Who can change it |
+|---|---|---|
+| Instrument Type, Unit Type, PASS/FAIL | `INSTRUMENT_TYPES`, `UNIT_TYPES`, `EVALUATION_TYPES` in `vitec/models.py` | Developers (they are tied to code) |
+| Subtypes (Pipette Type, RPM Type, ...) | Database table `DropdownOption` | Anyone logged in, with the **+** button next to the dropdown |
+
+- **Storing subtypes.** They're stored in the database, so they survive deploys and every
+  Cloud Run instance sees the same list. The view `add_dropdown_option_view` only accepts
+  the subtype lists, trims spaces, and refuses an option that's already in that list
+  (whatever its capitalization). It also records who added each option.
+- **Fixing or removing an option.** Use `/admin/` → **Dropdown options**. An option that
+  instruments already use can't be renamed or deleted there, because those instruments
+  would lose their value in the dropdown. Each option shows how many instruments use it.
+- **Where the lists came from.** Migration `0038_seed_dropdown_options` copied the lists
+  from the old `data/types.json` file, plus any subtype already saved on an instrument.
+
 ### Adding an instrument type
 
 Spell the instrument type string (for example `"Other"`) exactly the same everywhere.
@@ -316,14 +339,13 @@ Spell the instrument type string (for example `"Other"`) exactly the same everyw
 | `vitec/models.py` | Add a model that inherits from `Instrument` (e.g. `class Other(Instrument)`), with a `<name>_type` field for the subtype dropdown |
 | Migrations | Run `makemigrations` and `migrate` locally. Production needs the migrate job after deploying (see [Running migrations](#running-migrations)) |
 | `vitec/admin.py` | Register the model |
-| `data/types.json` | Add the type to `instrument_types`, and add a `<name>_types` list for the subtype dropdown |
+| `vitec/models.py` (dropdowns) | Add the type to `INSTRUMENT_TYPES` and `INSTRUMENT_MODELS`. If it has a subtype dropdown, add a `<name>_types` entry to `DropdownOption.ListKey` and the type to `SUBTYPE_LISTS`, then run `makemigrations`. Add the starting options with the **+** button or in the admin |
 | `vitec/forms.py` | Add a form class for the type |
 | `vitec/views.py` | Add the form to the context in `add_instrument` and `add_instrument_service_order`. Add a branch in `service_order` that casts instruments to the new model |
 | `vitec/helper.py` | Add a branch for the type in `find_instrument_type`, `edit_instrument_post` and `edit_instrument_get` |
-| `vitec/templates/instrument-type-fields.html` | Add `<div id="<name>-fields" class="fields">` with the type's inputs. The dropdown's `data-dropdown-key` and `{% for %}` loop use the `types.json` key |
+| `vitec/templates/instrument-type-fields.html` | Add `<div id="<name>-fields" class="fields">` with the type's inputs. The dropdown's `data-dropdown-key` and `{% for %}` loop use the `ListKey` value (e.g. `other_types`) |
 | `static/js/customAddInstrument.js` | Add `'<Type>': '<name>-fields'` to `typeFieldIds` |
 | `vitec/so_pdf_generation.py` | Add a list for the type and the code that builds its table |
-| `vitec/management/commands/import_legacy_data.py` | Add the type to `CHILD_MODELS` and `SUBTYPE_LISTS` (only if the type is imported) |
 
 **If the type has measured values**
 
