@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.1/ref/settings/
 """
 
+from datetime import timedelta
 from pathlib import Path
 import os
 
@@ -35,6 +36,7 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'accounts',
+    'axes',
 ]
 
 MIDDLEWARE = [
@@ -44,8 +46,12 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    # Every view requires login unless decorated with @login_not_required
+    'django.contrib.auth.middleware.LoginRequiredMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    # Must be last: turns a locked-out login into the lockout response
+    'axes.middleware.AxesMiddleware',
 ]
 
 ROOT_URLCONF = 'viteccalibrations.urls'
@@ -87,7 +93,24 @@ AUTH_PASSWORD_VALIDATORS = [
     },
 ]
 
-LOGIN_URL = '/login/'
+LOGIN_URL = 'login'
+
+# Login lockout (django-axes): 10 failed attempts for a username locks that username
+# for 10 minutes. A successful login resets the count. Unlock early with:
+#   python manage.py axes_reset_username <username>
+AUTHENTICATION_BACKENDS = [
+    'axes.backends.AxesStandaloneBackend',  # must be first
+    'django.contrib.auth.backends.ModelBackend',
+]
+AXES_FAILURE_LIMIT = 10
+AXES_COOLOFF_TIME = timedelta(minutes=10)
+AXES_LOCKOUT_PARAMETERS = ['username']
+AXES_RESET_ON_SUCCESS = True
+AXES_LOCKOUT_CALLABLE = 'accounts.views.lockout'
+# axes.W006 suggests also locking by IP. On Cloud Run every request reaches Django from
+# Google's proxy address, so an IP lockout would lock out everyone at once. Locking the
+# username alone still caps guesses at 10 per 10 minutes for each account.
+SILENCED_SYSTEM_CHECKS = ['axes.W006']
 
 
 # Internationalization

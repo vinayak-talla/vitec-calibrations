@@ -4,13 +4,15 @@ Internal web app for managing Vitec Calibrations' customers, their instruments a
 calibration service orders. Staff can record institutions and instruments, build service
 orders, enter measured values, and generate service order PDFs and labels.
 
-**Stack:** Django 5.1 · PostgreSQL · Bootstrap · WeasyPrint (PDFs) · Google Cloud Run + Cloud SQL
+**Stack:** Django 5.2 LTS · PostgreSQL · Bootstrap · WeasyPrint (PDFs) · Google Cloud Run + Cloud SQL
 
 ## Contents
 
 - [Project layout](#project-layout)
 - [Local development](#local-development)
+- [Login and lockout](#login-and-lockout)
 - [Deploying to Google Cloud](#deploying-to-google-cloud)
+  - [Custom domain](#custom-domain)
 - [Secrets](#secrets)
 - [Importing legacy Excel data](#importing-legacy-excel-data)
 - [Developer guide](#developer-guide)
@@ -37,7 +39,7 @@ type (`Pipette`, `RPM`, `Temperature`, `Microscope`, `Timer`, `ThermoRPM`, `Bala
 
 ### Prerequisites
 
-- Python 3.10+
+- Python 3.13 (the version the production image uses)
 - PostgreSQL running locally (for example `brew install postgresql@17`)
 
 ### First-time setup
@@ -101,6 +103,23 @@ python manage.py migrate
 Commit the generated migration files. Production needs them applied too (see
 [Running migrations](#running-migrations)).
 
+## Login and lockout
+
+- **Every page requires login.** Django's `LoginRequiredMiddleware` (in
+  `settings/base.py`) sends logged-out visitors to `/login/` and returns them to the page
+  they asked for after signing in. New views are protected automatically, with no check
+  needed in the view. To make a view public, decorate it with
+  `@login_not_required` (from `django.contrib.auth.decorators`). Only the login, logout
+  and `label_data` views do this. `label_data` is called by the Zebra label listener and
+  returns a JSON 401 instead of a redirect.
+- **Lockout.** [django-axes](https://django-axes.readthedocs.io/) locks a username for
+  10 minutes after 10 failed attempts. A successful login resets the count. To unlock
+  someone early, connect to the database (see
+  [Importing legacy Excel data](#importing-legacy-excel-data), steps 3 and 4) and run:
+  ```bash
+  python manage.py axes_reset_username <username>
+  ```
+
 ## Deploying to Google Cloud
 
 The app runs on **Cloud Run** (service `vitec-app`) and uses the **Cloud SQL** Postgres
@@ -128,6 +147,27 @@ gcloud run deploy vitec-app \
 `.gcloudignore` keeps everything in `.gitignore` (secrets, `venv/`, `db_cleaning/`) out of the
 uploaded build. Use `--update-env-vars`, not `--set-env-vars`: `--set-env-vars` deletes every
 other variable on the service, including `SECRET_KEY`.
+
+### Custom domain
+
+The site answers on `admin.viteccalibrations.com` and on its `run.app` address. The
+hostnames come from the `ALLOWED_HOSTS` setting in `production.py`; to change them
+without a code change, set an `ALLOWED_HOSTS` env var (comma-separated) on the service.
+One-time setup:
+
+1. Verify the domain with Google: `gcloud domains verify viteccalibrations.com`. This opens
+   Search Console. Add the TXT record it shows in the domain's DNS (Hostinger), then click Verify.
+2. Map the subdomain to the service:
+   ```bash
+   gcloud beta run domain-mappings create --service vitec-app \
+     --domain admin.viteccalibrations.com --region us-central1
+   ```
+3. In Hostinger DNS, add a `CNAME` record: name `admin`, target `ghs.googlehosted.com`.
+   Google issues the HTTPS certificate automatically. This can take up to about an hour,
+   and you can check on it with:
+   ```bash
+   gcloud beta run domain-mappings describe --domain admin.viteccalibrations.com --region us-central1
+   ```
 
 ### Running migrations
 
@@ -166,9 +206,15 @@ No credentials are stored in this repository.
 |---|---|---|
 | Django `SECRET_KEY` | `.env` | Secret Manager secret `vitec-django-secret-key`, passed to the app as `SECRET_KEY` |
 | Database password | `.vitec_pgpass` | Secret Manager secret `vitec-db-password`, passed to the app as `DB_PASSWORD` |
+| `postgres` superuser password | n/a | Secret Manager secret `vitec-postgres-password` (not used by the app) |
 
 The production database user is set in `viteccalibrations/settings/production.py`. The
 settings refuse to start if `DB_PASSWORD` is missing.
+
+The database has no authorized networks and only accepts encrypted connections. Connect
+only through Cloud Run's built-in connection or `cloud-sql-proxy`, which signs in with
+your Google account. See [Importing legacy Excel data](#importing-legacy-excel-data),
+step 3.
 
 Both secrets can be read by the two service accounts that need them:
 `cloud-run-sql-access@vitec-calibrations-admin.iam.gserviceaccount.com` (the `vitec-app`

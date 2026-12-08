@@ -24,14 +24,19 @@ if not DB_PASSWORD:
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = False
 
-ALLOWED_HOSTS = ['vitec-app-366708568649.us-central1.run.app']
+# Hostnames the site answers on. Override with a comma-separated ALLOWED_HOSTS env var.
+ALLOWED_HOSTS = [h.strip() for h in os.environ.get(
+    "ALLOWED_HOSTS",
+    "admin.viteccalibrations.com,vitec-app-366708568649.us-central1.run.app",
+).split(",") if h.strip()]
+CSRF_TRUSTED_ORIGINS = [f"https://{h}" for h in ALLOWED_HOSTS]
 
-# HTTPS settings
-CSRF_COOKIE_SECURE = True  # Send CSRF cookie over HTTPS only
-SESSION_COOKIE_SECURE = True  # Send session cookie over HTTPS only
-CSRF_TRUSTED_ORIGINS = [
-    "https://vitec-app-366708568649.us-central1.run.app",
-]  # List of trusted origins for CSRF
+# HTTPS. Cloud Run terminates TLS and tells Django the original scheme in X-Forwarded-Proto.
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+SECURE_SSL_REDIRECT = True
+SECURE_HSTS_SECONDS = 31536000  # browsers only use HTTPS for this host for a year
+CSRF_COOKIE_SECURE = True
+SESSION_COOKIE_SECURE = True
 
 
 # Database
@@ -81,9 +86,4 @@ LOGGING = {
 
 
 STATIC_ROOT = os.path.join(BASE_DIR, 'staticfiles')
-STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
-SESSION_COOKIE_DOMAIN = "vitec-app-366708568649.us-central1.run.app"  # This allows sharing cookies across subdomains
-SESSION_COOKIE_SECURE = True  # Ensure this is set for production
-SESSION_COOKIE_SAMESITE = 'None'  # Allow cookies to be sent in cross-site requests
-CSRF_COOKIE_SAMESITE = 'None'
 

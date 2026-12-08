@@ -3,6 +3,7 @@ from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render, redirect, get_object_or_404
 from django.utils.timezone import now
 from django.contrib import messages
+from django.contrib.auth.decorators import login_not_required
 from .forms import *
 from .models import *
 from django.db.models import Case, When
@@ -16,10 +17,6 @@ import os, csv
 
 
 def home(request):
-    if not request.user.is_authenticated:
-        messages.warning(request, 'Restricted Access. You must login before accessing Vitec Admin.')
-        return redirect('login')
-    
     if request.method == "POST":
         last_so_number = Service_Order.objects.aggregate(Max('so_number'))['so_number__max']
         so_number = last_so_number + 1 if last_so_number else 1
@@ -31,10 +28,6 @@ def home(request):
 
 
 def add_institution(request):
-    if not request.user.is_authenticated:
-        messages.warning(request, 'Restricted Access. You must login before accessing Vitec Admin.')
-        return redirect('login')
-    
     if request.method == "POST":
         form = InstitutionForm(request.POST)
         if form.is_valid():
@@ -58,10 +51,6 @@ def add_institution(request):
 
 
 def view_institutions(request):
-    if not request.user.is_authenticated:
-        messages.warning(request, 'Restricted Access. You must login before accessing Vitec Admin.')
-        return redirect('login')
-    
     # Get the search query from the GET request
     search_query = request.GET.get('search', '')
 
@@ -87,10 +76,6 @@ def view_institutions(request):
 
 
 def edit_institution(request, institution_id):
-    if not request.user.is_authenticated:
-        messages.warning(request, 'Restricted Access. You must login before accessing Vitec Admin.')
-        return redirect('login')
-
     institution = get_object_or_404(Institution, pk=institution_id)
 
     if request.method == "POST":
@@ -126,10 +111,6 @@ def edit_institution(request, institution_id):
     })
     
 def delete_institution(request, institution_id):
-    if not request.user.is_authenticated:
-        messages.warning(request, 'Restricted Access. You must login before accessing Vitec Admin.')
-        return redirect('login')
-
     institution = get_object_or_404(Institution, pk=institution_id)
 
     if request.method == "POST":
@@ -143,10 +124,6 @@ def delete_institution(request, institution_id):
 
 
 def add_instrument(request):
-    if not request.user.is_authenticated:
-        messages.warning(request, 'Restricted Access. You must login before accessing Vitec Admin.')
-        return redirect('login')
-    
     if request.method == "POST":
         instrument_form = InstrumentForm(request.POST)
         if instrument_form.is_valid():
@@ -184,9 +161,6 @@ def add_instrument(request):
 
 
 def add_dropdown_option_view(request):
-    if not request.user.is_authenticated:
-        messages.warning(request, 'Restricted Access. You must login before accessing Vitec Admin.')
-        return redirect('login')
     """Handle AJAX request to add a new option to a dropdown."""
     if request.method == "POST":
         dropdown_key = request.POST.get("dropdown_key", "").strip()
@@ -203,10 +177,6 @@ def add_dropdown_option_view(request):
 
 
 def view_instruments(request):
-    if not request.user.is_authenticated:
-        messages.warning(request, 'Restricted Access. You must login before accessing Vitec Admin.')
-        return redirect('login')
-    
     # Get the search query from the GET request
     search_query = request.GET.get('search', '')
 
@@ -232,10 +202,6 @@ def view_instruments(request):
 
 
 def edit_instrument(request, instrument_id):
-    if not request.user.is_authenticated:
-        messages.warning(request, 'Restricted Access. You must login before accessing Vitec Admin.')
-        return redirect('login')
-    
     instrument = get_object_or_404(Instrument, id=instrument_id)
 
     context = {
@@ -261,10 +227,6 @@ def edit_instrument(request, instrument_id):
 
 
 def delete_instrument(request, instrument_id):
-    if not request.user.is_authenticated:
-        messages.warning(request, 'Restricted Access. You must login before accessing Vitec Admin.')
-        return redirect('login')
-    
     instrument = get_object_or_404(Instrument, id=instrument_id)
     
     if request.method == "POST":
@@ -277,10 +239,6 @@ def delete_instrument(request, instrument_id):
 
 
 def service_order(request, so_number):
-    if not request.user.is_authenticated:
-        messages.warning(request, 'Restricted Access. You must login before accessing Vitec Admin.')
-        return redirect('login')
-
     if Service_Order.objects.filter(so_number=so_number).exists():
         so_exists = True
     else:
@@ -399,10 +357,6 @@ def service_order(request, so_number):
     return render(request, 'service-order.html', context)
 
 def update_instrument_values(request, instrument_id):
-    if not request.user.is_authenticated:
-        messages.warning(request, 'Restricted Access. You must login before accessing Vitec Admin.')
-        return redirect('login')
-    
     if request.method == "POST":
         instrument = get_object_or_404(Instrument, id=instrument_id)
         instrument_type = instrument.instrument_type
@@ -439,10 +393,6 @@ def update_instrument_values(request, instrument_id):
 
 
 def delete_instrument_service_order(request, so_number, instrument_id):
-    if not request.user.is_authenticated:
-        messages.warning(request, 'Restricted Access. You must login before accessing Vitec Admin.')
-        return redirect('login')
-    
     servive_order = get_object_or_404(Service_Order, so_number=so_number)
     
     if request.method == "POST":
@@ -461,10 +411,6 @@ def delete_instrument_service_order(request, so_number, instrument_id):
 
 
 def edit_instrument_service_order(request, so_number, instrument_id):
-    if not request.user.is_authenticated:
-        messages.warning(request, 'Restricted Access. You must login before accessing Vitec Admin.')
-        return redirect('login')
-    
     instrument = get_object_or_404(Instrument, id=instrument_id)
 
     context = {
@@ -487,10 +433,6 @@ def edit_instrument_service_order(request, so_number, instrument_id):
 
 
 def add_instrument_service_order(request, so_number):
-    if not request.user.is_authenticated:
-        messages.warning(request, 'Restricted Access. You must login before accessing Vitec Admin.')
-        return redirect('login')
-    
     if request.method == "POST":
         instrument_form = InstrumentForm(request.POST)
         if instrument_form.is_valid():
@@ -563,10 +505,6 @@ def add_instrument_service_order(request, so_number):
 
 
 def add_service_order_details(request, so_number):
-    if not request.user.is_authenticated:
-        messages.warning(request, 'Restricted Access. You must login before accessing Vitec Admin.')
-        return redirect('login')
-
     if request.method == "POST":
         service_order = get_object_or_404(Service_Order, so_number=so_number)
         service_order_form = ServiceOrderForm(request.POST, instance=service_order)
@@ -584,10 +522,6 @@ def add_service_order_details(request, so_number):
 
 
 def view_service_orders(request):
-    if not request.user.is_authenticated:
-        messages.warning(request, 'Restricted Access. You must login before accessing Vitec Admin.')
-        return redirect('login')
-    
     if request.method == "POST":
         last_so_number = Service_Order.objects.aggregate(Max('so_number'))['so_number__max']
         so_number = last_so_number + 1 if last_so_number else 1
@@ -620,13 +554,10 @@ def view_service_orders(request):
     
     
 def download_service_order_pdf(request, so_number):
-    if not request.user.is_authenticated:
-        messages.warning(request, 'Restricted Access. You must login before accessing Vitec Admin.')
-        return redirect('login')
-    
     return create_so_pdf(so_number)
     
 
+@login_not_required  # called by the Zebra label listener: answers 401 JSON instead of redirecting
 def label_data(request, so_number):
     if not request.user.is_authenticated:
         return JsonResponse({'error': 'Unauthorized'}, status=401)
@@ -650,10 +581,6 @@ def label_data(request, so_number):
         return JsonResponse({'error': 'Service order not found'}, status=404)
 
 def label_data_msg(request):
-    if not request.user.is_authenticated:
-        messages.warning(request, 'Restricted Access. You must login before accessing Vitec Admin.')
-        return redirect('login')
-    
     if request.method == 'POST':
         data = json.loads(request.body)
         message = data.get('message', '')
