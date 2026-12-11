@@ -1,4 +1,4 @@
-from django.contrib import admin
+from django.contrib import admin, messages
 from .models import *
 
 admin.site.register(Instrument)
@@ -51,5 +51,32 @@ class DropdownOptionAdmin(admin.ModelAdmin):
     def save_model(self, request, obj, form, change):
         if not change:
             obj.created_by = request.user
+        super().save_model(request, obj, form, change)
+
+
+@admin.register(LabelToken)
+class LabelTokenAdmin(admin.ModelAdmin):
+    """Create one token per computer running the label listener. The token is shown
+    once, right after saving; untick Active to revoke it."""
+    list_display = ("name", "is_active", "last_used_at", "created_by", "created_at")
+    list_filter = ("is_active",)
+    readonly_fields = ("created_by", "created_at", "last_used_at")
+
+    def get_fields(self, request, obj=None):
+        if obj is None:
+            return ("name",)
+        return ("name", "is_active", "created_by", "created_at", "last_used_at")
+
+    def save_model(self, request, obj, form, change):
+        if not change:
+            token = obj.set_new_token()
+            obj.created_by = request.user
+            super().save_model(request, obj, form, change)
+            self.message_user(
+                request,
+                f"Token for \"{obj.name}\" (copy it now, it won't be shown again): {token}",
+                level=messages.WARNING,
+            )
+            return
         super().save_model(request, obj, form, change)
 

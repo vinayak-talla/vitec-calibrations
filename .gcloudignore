@@ -5,3 +5,6 @@
 .git
 .gitignore
 #!include:.gitignore
+
+# The Windows label listener is built and installed separately (label_listener/README.md)
+label_listener/

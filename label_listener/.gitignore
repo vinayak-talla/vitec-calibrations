@@ -1,0 +1,8 @@
+# Build output
+build/
+dist/
+Output/
+*.spec
+.venv/
+# Real settings hold this computer's token
+config.ini

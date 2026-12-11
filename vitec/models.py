@@ -1,7 +1,11 @@
+import hashlib
+import secrets
+
 from django.conf import settings
 from django.core.validators import validate_email
 from django.db import models
 from django.db.models.functions import Lower
+from django.utils import timezone
 from django.contrib.postgres.fields import ArrayField
 
 
@@ -349,3 +353,49 @@ SUBTYPE_LISTS = {
 }
 # list_key -> (model, field), e.g. "rpm_types" -> (RPM, "rpm_type")
 SUBTYPE_FIELDS = {key: (INSTRUMENT_MODELS[itype], field) for itype, (key, field) in SUBTYPE_LISTS.items()}
+
+
+# --- Label listener tokens ---------------------------------------------------
+class LabelToken(models.Model):
+    """API token for the Zebra label listener on one computer (see label_listener/README.md).
+
+    The listener sends it as "Authorization: Bearer <token>" to the label_data view,
+    so it never needs a user's password. Only a SHA-256 hash is stored; the token
+    itself is shown once, when it is created in the admin. Untick is_active to
+    revoke it (e.g. a lost laptop).
+    """
+    name = models.CharField(max_length=100, help_text="Which computer uses it, e.g. \"Front desk laptop\".")
+    token_hash = models.CharField(max_length=64, unique=True, editable=False)
+    is_active = models.BooleanField("active", default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
+                                   on_delete=models.SET_NULL, related_name="+")
+    last_used_at = models.DateTimeField(null=True, blank=True, editable=False)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+    @staticmethod
+    def hash_token(token):
+        return hashlib.sha256(token.encode()).hexdigest()
+
+    def set_new_token(self):
+        """Give this record a fresh random token; returns the token (only time it's visible)."""
+        token = secrets.token_urlsafe(32)
+        self.token_hash = self.hash_token(token)
+        return token
+
+    @classmethod
+    def from_request(cls, request):
+        """The active token in the request's Authorization header, or None."""
+        scheme, _, token = request.headers.get("Authorization", "").partition(" ")
+        if scheme.lower() != "bearer" or not token.strip():
+            return None
+        label_token = cls.objects.filter(token_hash=cls.hash_token(token.strip()), is_active=True).first()
+        if label_token:
+            cls.objects.filter(pk=label_token.pk).update(last_used_at=timezone.now())
+        return label_token
+

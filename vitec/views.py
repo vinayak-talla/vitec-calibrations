@@ -6,7 +6,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_not_required
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 from .forms import *
 from .models import *
 from django.db.models import Case, When
@@ -573,28 +573,27 @@ def download_service_order_pdf(request, so_number):
     return create_so_pdf(so_number)
     
 
-@login_not_required  # called by the Zebra label listener: answers 401 JSON instead of redirecting
+@login_not_required  # the label listener calls this with a LabelToken instead of a login
+@require_GET
 def label_data(request, so_number):
-    if not request.user.is_authenticated:
+    """JSON for the Zebra label listener: the service order's instruments, in order.
+
+    Accepts a logged-in session or a label listener token ("Authorization: Bearer
+    <token>", see LabelToken). Answers 401 JSON otherwise, not a login redirect.
+    """
+    if not (request.user.is_authenticated or LabelToken.from_request(request)):
         return JsonResponse({'error': 'Unauthorized'}, status=401)
-    
-    try:
-        service_order = Service_Order.objects.get(so_number=so_number)
-        instrument_list = service_order.instrument_list
-        so_instruments = Instrument.objects.filter(id__in=instrument_list).only('id', 'make', 'instrument_type')
 
-        data = []
-        for instrument in so_instruments:
-            data.append({
-                'id': instrument.id,
-                'make': instrument.make,
-                'instrument_type': instrument.instrument_type,
-            })
-
-        return JsonResponse({'instruments': data})
-    
-    except Service_Order.DoesNotExist:
+    service_order = Service_Order.objects.filter(so_number=so_number).first()
+    if service_order is None:
         return JsonResponse({'error': 'Service order not found'}, status=404)
+
+    by_id = {i.id: i for i in Instrument.objects.filter(id__in=service_order.instrument_list)
+             .only('id', 'make', 'instrument_type')}
+    data = [{'id': i.id, 'make': i.make, 'instrument_type': i.instrument_type}
+            for i in (by_id.get(iid) for iid in service_order.instrument_list) if i]
+    return JsonResponse({'instruments': data})
+
 
 def label_data_msg(request):
     if request.method == 'POST':

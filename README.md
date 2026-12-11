@@ -14,6 +14,7 @@ orders, enter measured values, and generate service order PDFs and labels.
 - [Deploying to Google Cloud](#deploying-to-google-cloud)
   - [Custom domain](#custom-domain)
 - [Secrets](#secrets)
+- [Label printing](#label-printing)
 - [Importing legacy Excel data](#importing-legacy-excel-data)
 - [Developer guide](#developer-guide)
   - [Dropdown options](#dropdown-options)
@@ -28,6 +29,7 @@ orders, enter measured values, and generate service order PDFs and labels.
 | `accounts/` | Login and logout |
 | `vitec/` | The main app: models, forms, views, templates, PDF generation |
 | `vitec/management/commands/` | `import_legacy_data` command |
+| `label_listener/` | Windows program that feeds ZebraDesigner (built and installed separately) |
 | `static/` | CSS, JavaScript, Bootstrap, images |
 | `db_cleaning/` | Legacy Excel cleaning pipeline. **Local only, gitignored** (contains customer data) |
 
@@ -116,8 +118,9 @@ Commit the generated migration files. Production needs them applied too (see
   they asked for after signing in. New views are protected automatically, with no check
   needed in the view. To make a view public, decorate it with
   `@login_not_required` (from `django.contrib.auth.decorators`). Only the login, logout
-  and `label_data` views do this. `label_data` is called by the Zebra label listener and
-  returns a JSON 401 instead of a redirect.
+  and `label_data` views do this. `label_data` is called by the Zebra label listener with a
+  label token (see [Label printing](#label-printing)) and returns a JSON 401, not a redirect,
+  when neither a login nor a valid token is present.
 - **Lockout.** [django-axes](https://django-axes.readthedocs.io/) locks a username for
   10 minutes after 10 failed attempts. A successful login resets the count. To unlock
   someone early, connect to the database (see
@@ -159,7 +162,16 @@ other variable on the service, including `SECRET_KEY`.
 The site answers on `admin.viteccalibrations.com` and on its `run.app` address. The
 hostnames come from the `ALLOWED_HOSTS` setting in `production.py`; to change them
 without a code change, set an `ALLOWED_HOSTS` env var (comma-separated) on the service.
-One-time setup:
+
+The domain was set up in December 2026 with the steps below. They don't need to be
+repeated; they're here for adding another subdomain or moving DNS hosts. The two DNS
+records (the `google-site-verification` TXT on the root domain and the `admin` CNAME)
+must stay in place: Google rechecks the TXT record, and the CNAME is what routes the
+traffic.
+
+**Label printing:** the label listener accepts requests from both addresses from version
+2.0 on (see [Label printing](#label-printing)). PCs still running version 1.0 only accept
+the `run.app` address, so print from there until they're upgraded.
 
 1. Verify the domain with Google: `gcloud domains verify viteccalibrations.com`. This opens
    Search Console. Add the TXT record it shows in the domain's DNS (Hostinger), then click Verify.
@@ -255,6 +267,19 @@ Migrate job executions read the latest version automatically.
 
 To change `SECRET_KEY` (this logs everyone out), add a new version to
 `vitec-django-secret-key` and run step 3 again.
+
+## Label printing
+
+**Send Printer Data** on a service order works with the **label listener**, a small
+Windows program on the PC with the Zebra printer:
+1. The page sends the service order number to the listener.
+2. The listener fetches the instruments from `/vitec/label-data/<so>/`, using that PC's
+   **label token**.
+3. It writes the CSV that the ZebraDesigner template prints from.
+
+Create tokens in `/admin/` under **Label tokens**: one per PC, shown once, and revoked by
+unticking Active. How it works, installing it on Windows, building it, and troubleshooting
+are covered in [label_listener/README.md](label_listener/README.md).
 
 ## Importing legacy Excel data
 

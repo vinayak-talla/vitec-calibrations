@@ -414,28 +414,27 @@ function consolidateArrayFields(form, field, name) {
 
 }
 
+// Ask the label listener running on this computer (label_listener/ in this repo) to
+// fetch the service order's instruments and write the CSV that ZebraDesigner prints from.
 function sendToPrinter(soNumber) {
     fetch('http://127.0.0.1:5000/download-label', {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ so_number: soNumber }),
-        credentials: 'include'
+        body: JSON.stringify({ so_number: soNumber })
     })
-    .then(response => {
-        if (!response.ok) {
-            throw new Error("Network response was not OK");
+    .then(response => response.json().catch(() => ({})).then(data => ({ ok: response.ok, data })))
+    .then(({ ok, data }) => {
+        if (ok) {
+            sendDjangoMsg("success", `Label data for ${data.count ?? 'the'} instrument(s) sent to Zebra.`);
+        } else {
+            sendDjangoMsg("error", `Label listener: ${data.error || 'unknown error'}`);
         }
-        return response.json();
-    })
-    .then(data => {
-        sendDjangoMsg("success","Service order data sent successfully to Zebra!")
-
     })
     .catch(error => {
-        sendDjangoMsg("error","Failed to send data to printer. Make sure the Zebra listener is running.")
-
+        // No response at all: the listener isn't running (or the browser blocked local access).
+        sendDjangoMsg("error", "Failed to send data to printer. Make sure the Zebra listener is running.");
     });
 }
 
