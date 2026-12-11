@@ -94,12 +94,16 @@ the file as administrator and restart the listener (sign out and back in).
 
 Do this on a Windows PC, only when the listener code changes.
 
-1. Install **Python 3.13** from python.org (tick "Add python.exe to PATH") and
-   **Inno Setup 6** from jrsoftware.org.
-2. Copy this `label_listener` folder to the PC and double-click **`build.bat`**. It:
-   1. creates a virtual environment and installs `requirements.txt`
-   2. builds `dist\label_listener.exe` with PyInstaller (one file, no console window)
-   3. builds the installer: `Output\LabelListenerInstaller-2.0.exe`
+1. Copy this `label_listener` folder to the PC and double-click **`build.bat`**. It:
+   1. installs **Python 3.13** and **Inno Setup** with `winget` if they're missing.
+      Windows may ask for permission (UAC) during these installs. If `winget` isn't
+      available, install them by hand from python.org and jrsoftware.org, then run
+      `build.bat` again. Python doesn't need to be on PATH.
+   2. creates a virtual environment and installs `requirements.txt`
+   3. builds `dist\label_listener.exe` with PyInstaller (one file, no console window)
+   4. builds the installer: `Output\LabelListenerInstaller-2.0.exe`
+
+   The window stays open at the end so you can read the result.
 
 To release a new version, change `VERSION` in `label_listener.py` and `AppVersion` in
 `label_listener.iss`.
